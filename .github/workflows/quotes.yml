@@ -44,13 +44,18 @@ jobs:
                   data = json.loads(response.read())
 
               quote = data.get("Global Quote", {})
-              if quote:
-                  quotes[symbol] = {
-                      "price": quote.get("05. price"),
-                      "updated": quote.get("07. latest trading day")
-                  }
-              time.sleep(12)
 
+if quote:
+    quotes[symbol] = {
+        "price": quote.get("05. price"),
+        "updated": quote.get("07. latest trading day")
+    }
+else:
+    quotes[symbol] = {
+        "error": data.get("Note") or data.get("Information") or data.get("Error Message") or "Nessuna quotazione restituita"
+    }
+
+time.sleep(12)
           with open("quotes.json", "w") as file:
               json.dump(quotes, file, indent=2)
 

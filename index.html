@@ -1,4 +1,5 @@
 
+
 <!DOCTYPE html>
 <html lang="it">
 <head>
@@ -28,24 +29,28 @@ th{color:#9baac0;font-size:12px}
 .tablewrap{overflow-x:auto}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
 .empty{color:#9baac0;padding:20px;text-align:center}
+.status{font-size:13px;color:#9baac0;margin-top:10px}
 </style>
 </head>
 <body>
 <header>
 <h1>📈 Invest Tracker</h1>
 <div class="sub">Il tuo portafoglio, sotto controllo.</div>
+<div class="status" id="quoteStatus">Controllo quotazioni automatiche...</div>
 </header>
+
 <main>
 <section class="cards">
 <div class="card"><small>Capitale investito</small><div class="value" id="invested">€0,00</div></div>
 <div class="card"><small>Valore attuale</small><div class="value" id="current">€0,00</div></div>
 <div class="card"><small>Profitto / Perdita</small><div class="value" id="profit">€0,00</div><small id="percentage">0,00%</small></div>
 </section>
+
 <section class="panel">
 <h2>Aggiungi investimento</h2>
 <div class="grid">
-<label>Nome titolo<input id="name" placeholder="Es. Apple, Vanguard S&P 500"></label>
-<label>Ticker<input id="ticker" placeholder="Es. AAPL, VUSA"></label>
+<label>Nome titolo<input id="name" placeholder="Es. Boeing"></label>
+<label>Ticker<input id="ticker" placeholder="Es. BA, NVDA, A500.MI"></label>
 <label>Quantità<input id="qty" type="number" step="any" min="0" placeholder="10"></label>
 <label>Prezzo di acquisto (€)<input id="buy" type="number" step="any" min="0" placeholder="150"></label>
 <label>Prezzo attuale (€)<input id="price" type="number" step="any" min="0" placeholder="160"></label>
@@ -54,6 +59,7 @@ th{color:#9baac0;font-size:12px}
 </div>
 <button onclick="addInvestment()">+ Aggiungi al portafoglio</button>
 </section>
+
 <section class="panel">
 <h2>Il mio portafoglio</h2>
 <div class="tablewrap">
@@ -64,6 +70,7 @@ th{color:#9baac0;font-size:12px}
 </div>
 <div id="empty" class="empty">Ancora nessun investimento. Aggiungi il tuo primo titolo!</div>
 </section>
+
 <section class="panel">
 <h2>Backup</h2>
 <button onclick="exportData()">Esporta portafoglio</button>
@@ -71,54 +78,166 @@ th{color:#9baac0;font-size:12px}
 <input id="importFile" type="file" accept=".json" hidden onchange="importData(event)">
 </section>
 </main>
+
 <script>
 let investments=JSON.parse(localStorage.getItem('investments')||'[]');
 const euro=n=>new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(n);
-function save(){localStorage.setItem('investments',JSON.stringify(investments));render()}
+
+function save(){
+ localStorage.setItem('investments',JSON.stringify(investments));
+ render();
+}
+
 function addInvestment(){
-const name=document.getElementById('name').value.trim();
-const ticker=document.getElementById('ticker').value.trim();
-const qty=Number(document.getElementById('qty').value);
-const buy=Number(document.getElementById('buy').value);
-const price=Number(document.getElementById('price').value);
-const target=Number(document.getElementById('target').value)||0;
-const stop=Number(document.getElementById('stop').value)||0;
-if(!name||!qty||!buy||!price||qty<=0||buy<=0||price<=0){alert('Inserisci nome, quantità e prezzi validi.');return}
-investments.push({id:Date.now(),name,ticker,qty,buy,price,target,stop});
-['name','ticker','qty','buy','price','target','stop'].forEach(id=>document.getElementById(id).value='');
-save();
+ const name=document.getElementById('name').value.trim();
+ const ticker=document.getElementById('ticker').value.trim().toUpperCase();
+ const qty=Number(document.getElementById('qty').value);
+ const buy=Number(document.getElementById('buy').value);
+ const price=Number(document.getElementById('price').value);
+ const target=Number(document.getElementById('target').value)||0;
+ const stop=Number(document.getElementById('stop').value)||0;
+
+ if(!name||!qty||!buy||!price||qty<=0||buy<=0||price<=0){
+  alert('Inserisci nome, quantità e prezzi validi.');
+  return;
+ }
+
+ investments.push({id:Date.now(),name,ticker,qty,buy,price,target,stop});
+ ['name','ticker','qty','buy','price','target','stop'].forEach(id=>document.getElementById(id).value='');
+ save();
 }
+
+async function updateQuotes(){
+ const status=document.getElementById('quoteStatus');
+
+ try{
+  const response=await fetch('./quotes.json?ts='+Date.now(),{cache:'no-store'});
+  if(!response.ok) throw new Error('File quotazioni non disponibile');
+
+  const quotes=await response.json();
+  const rate=Number(quotes.USD_EUR?.rate);
+
+  if(!Number.isFinite(rate)||rate<=0){
+   throw new Error('Cambio USD/EUR non disponibile');
+  }
+
+  let updated=0;
+
+  investments.forEach(item=>{
+   const ticker=(item.ticker||'').trim().toUpperCase();
+
+   if(ticker==='BA'||ticker==='NVDA'){
+    const usdPrice=Number(quotes[ticker]?.price);
+
+    if(Number.isFinite(usdPrice)&&usdPrice>0){
+     item.price=Number((usdPrice*rate).toFixed(4));
+     item.autoPrice=true;
+     updated++;
+    }
+   }
+  });
+
+  save();
+
+  const date=quotes.USD_EUR.updated||'data non disponibile';
+  status.textContent='✓ Cambio USD/EUR: '+rate.toFixed(4)+' · Ultimo aggiornamento: '+date+' · Titoli aggiornati: '+updated;
+  status.style.color='#35d49a';
+
+ }catch(error){
+  status.textContent='Quotazioni automatiche non disponibili: '+error.message;
+  status.style.color='#ff737d';
+  render();
+ }
+}
+
 function render(){
-let invested=0,current=0;
-const rows=document.getElementById('rows');
-rows.innerHTML='';
-investments.forEach((x)=>{
-const cost=x.qty*x.buy,value=x.qty*x.price,pnl=value-cost;
-invested+=cost;current+=value;
-const tr=document.createElement('tr');
-const values=[x.name+(x.ticker?' ('+x.ticker+')':''),x.qty,x.buy.toFixed(2),x.price.toFixed(2),euro(value),euro(pnl),x.target?euro(x.target):'—'];
-values.forEach((v,i)=>{const td=document.createElement('td');td.textContent=v;if(i===5)td.className=pnl>=0?'green':'red';tr.appendChild(td)});
-const td=document.createElement('td');const b=document.createElement('button');b.textContent='Elimina';b.className='delete';b.onclick=()=>{investments=investments.filter(y=>y.id!==x.id);save()};td.appendChild(b);tr.appendChild(td);rows.appendChild(tr);
-if(x.target&&x.price>=x.target)console.info('Obiettivo raggiunto: '+x.name);
-if(x.stop&&x.price<=x.stop)console.info('Stop loss raggiunto: '+x.name);
-});
-document.getElementById('empty').style.display=investments.length?'none':'block';
-document.getElementById('invested').textContent=euro(invested);
-document.getElementById('current').textContent=euro(current);
-const p=current-invested;
-document.getElementById('profit').textContent=euro(p);
-document.getElementById('profit').className='value '+(p>=0?'green':'red');
-document.getElementById('percentage').textContent=(invested?p/invested*100:0).toFixed(2)+'%';
+ let invested=0,current=0;
+ const rows=document.getElementById('rows');
+ rows.innerHTML='';
+
+ investments.forEach(x=>{
+  const cost=x.qty*x.buy;
+  const value=x.qty*x.price;
+  const pnl=value-cost;
+  invested+=cost;
+  current+=value;
+
+  const tr=document.createElement('tr');
+  const values=[
+   x.name+(x.ticker?' ('+x.ticker+')':''),
+   x.qty,
+   euro(x.buy),
+   euro(x.price),
+   euro(value),
+   euro(pnl),
+   x.target?euro(x.target):'—'
+  ];
+
+  values.forEach((v,i)=>{
+   const td=document.createElement('td');
+   td.textContent=v;
+   if(i===5) td.className=pnl>=0?'green':'red';
+   tr.appendChild(td);
+  });
+
+  const td=document.createElement('td');
+  const b=document.createElement('button');
+  b.textContent='Elimina';
+  b.className='delete';
+  b.onclick=()=>{
+   investments=investments.filter(y=>y.id!==x.id);
+   save();
+  };
+  td.appendChild(b);
+  tr.appendChild(td);
+  rows.appendChild(tr);
+
+  if(x.target&&x.price>=x.target) console.info('Obiettivo raggiunto: '+x.name);
+  if(x.stop&&x.price<=x.stop) console.info('Stop loss raggiunto: '+x.name);
+ });
+
+ document.getElementById('empty').style.display=investments.length?'none':'block';
+ document.getElementById('invested').textContent=euro(invested);
+ document.getElementById('current').textContent=euro(current);
+
+ const p=current-invested;
+ document.getElementById('profit').textContent=euro(p);
+ document.getElementById('profit').className='value '+(p>=0?'green':'red');
+ document.getElementById('percentage').textContent=(invested?p/invested*100:0).toFixed(2)+'%';
 }
+
 function exportData(){
-const blob=new Blob([JSON.stringify(investments,null,2)],{type:'application/json'});
-const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='invest-tracker-backup.json';a.click();URL.revokeObjectURL(a.href);
+ const blob=new Blob([JSON.stringify(investments,null,2)],{type:'application/json'});
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(blob);
+ a.download='invest-tracker-backup.json';
+ a.click();
+ URL.revokeObjectURL(a.href);
 }
+
 function importData(e){
-const file=e.target.files[0];if(!file)return;
-const r=new FileReader();r.onload=()=>{try{const data=JSON.parse(r.result);if(!Array.isArray(data))throw Error();investments=data;save();alert('Backup importato!')}catch{alert('File di backup non valido.')}};r.readAsText(file);
+ const file=e.target.files[0];
+ if(!file)return;
+
+ const r=new FileReader();
+ r.onload=()=>{
+  try{
+   const data=JSON.parse(r.result);
+   if(!Array.isArray(data))throw Error();
+   investments=data;
+   save();
+   updateQuotes();
+   alert('Backup importato!');
+  }catch{
+   alert('File di backup non valido.');
+  }
+ };
+ r.readAsText(file);
 }
+
 render();
+updateQuotes();
 </script>
 </body>
 </html>
+

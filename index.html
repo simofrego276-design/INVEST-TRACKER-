@@ -45,7 +45,19 @@ th{color:#9baac0;font-size:12px}
 <div class="card"><small>Valore attuale</small><div class="value" id="current">€0,00</div></div>
 <div class="card"><small>Profitto / Perdita</small><div class="value" id="profit">€0,00</div><small id="percentage">0,00%</small></div>
 </section>
-
+<section class="panel">
+  <h2>Andamento giornaliero</h2>
+  <div class="chart-summary">
+    <small>Profitto / Perdita storico</small>
+    <div class="value" id="historyProfit">In attesa dei dati...</div>
+  </div>
+  <div id="historyChart" style="width:100%; min-height:260px; overflow:hidden;">
+    <div class="empty">Caricamento dello storico...</div>
+  </div>
+  <div class="status" id="historyStatus">
+    Storico giornaliero delle posizioni supportate.
+  </div>
+</section>
 <section class="panel">
 <h2>Aggiungi investimento</h2>
 <div class="grid">
@@ -234,9 +246,110 @@ function importData(e){
  };
  r.readAsText(file);
 }
+async function loadHistoryChart(){
+ const chart=document.getElementById('historyChart');
+ const summary=document.getElementById('historyProfit');
+ const status=document.getElementById('historyStatus');
 
+ try{
+  const response=await fetch('./history.json?ts='+Date.now(),{cache:'no-store'});
+  if(!response.ok) throw new Error('Storico non disponibile');
+
+  const history=await response.json();
+
+  const supported=['BA','NVDA'];
+
+  const points=history.map(entry=>{
+   let pnl=0;
+   let found=false;
+
+   supported.forEach(ticker=>{
+    const quote=entry.quotes?.[ticker];
+    const rate=Number(entry.quotes?.USD_EUR?.rate);
+
+    const positions=investments.filter(x=>
+     (x.ticker||'').trim().toUpperCase()===ticker
+    );
+
+    if(quote?.price && rate>0){
+     positions.forEach(position=>{
+      const historicalPrice=Number(quote.price)*rate;
+      pnl+=(historicalPrice-position.buy)*position.qty;
+      found=true;
+     });
+    }
+   });
+
+   return {
+    date:entry.date,
+    pnl,
+    found
+   };
+  }).filter(point=>point.found);
+
+  if(!points.length){
+   chart.innerHTML='<div class="empty">Nessun dato storico disponibile per le posizioni supportate.</div>';
+   summary.textContent='N/D';
+   return;
+  }
+
+  const latest=points[points.length-1];
+  summary.textContent=euro(latest.pnl);
+  summary.style.color=latest.pnl>=0?'#35d49a':'#ff737d';
+
+  const width=700;
+  const height=250;
+  const pad=40;
+
+  const values=points.map(p=>p.pnl);
+  let min=Math.min(0,...values);
+  let max=Math.max(0,...values);
+
+  if(min===max){
+   min-=10;
+   max+=10;
+  }
+
+  const x=i=>pad+(i/(Math.max(points.length-1,1)))*(width-pad*2);
+  const y=value=>height-pad-((value-min)/(max-min))*(height-pad*2);
+
+  const zeroY=y(0);
+
+  const line=points.map((p,i)=>
+   (i===0?'M':'L')+x(i)+','+y(p.pnl)
+  ).join(' ');
+
+  const color=latest.pnl>=0?'#35d49a':'#ff737d';
+
+  const circles=points.map((p,i)=>
+   `<circle cx="${x(i)}" cy="${y(p.pnl)}" r="4" fill="${color}"/>`
+  ).join('');
+
+  const labels=points.map((p,i)=>{
+   if(i!==0 && i!==points.length-1 && i%Math.ceil(points.length/5)!==0)return '';
+   return `<text x="${x(i)}" y="${height-8}" fill="#9baac0" font-size="11" text-anchor="middle">${new Date(p.date.replace(' ','T')).toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit'})}</text>`;
+  }).join('');
+
+  chart.innerHTML=`
+   <svg viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="Grafico giornaliero del profitto e della perdita">
+    <line x1="${pad}" y1="${pad}" x2="${pad}" y2="${height-pad}" stroke="#64748b"/>
+    <line x1="${pad}" y1="${zeroY}" x2="${width-pad}" y2="${zeroY}" stroke="#64748b" stroke-dasharray="5 5"/>
+    <line x1="${pad}" y1="${height-pad}" x2="${width-pad}" y2="${height-pad}" stroke="#64748b"/>
+    <path d="${line}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    ${circles}
+    ${labels}
+   </svg>`;
+
+  status.textContent='Rilevazioni disponibili: '+points.length+' · Ultima data: '+latest.date;
+
+ }catch(error){
+  chart.innerHTML='<div class="empty">Impossibile caricare lo storico.</div>';
+  status.textContent=error.message;
+ }
+}
 render();
 updateQuotes();
+loadHistoryChart();
 </script>
 </body>
 </html>

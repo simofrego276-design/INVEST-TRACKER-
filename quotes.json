@@ -8,6 +8,7 @@
     "updated": "2026-12-11"
   },
   "A500.MI": {
-    "error": "Nessuna quotazione restituita"
+    "error": "Quotazione non disponibile",
+    "response": {}
   }
 }

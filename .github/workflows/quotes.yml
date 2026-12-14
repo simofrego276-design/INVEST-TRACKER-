@@ -62,9 +62,31 @@ jobs:
 
               time.sleep(15)
 
+          fx_params = urllib.parse.urlencode({
+              "function": "CURRENCY_EXCHANGE_RATE",
+              "from_currency": "USD",
+              "to_currency": "EUR",
+              "apikey": key
+          })
+
+          fx_url = "https://www.alphavantage.co/query?" + fx_params
+
+          with urllib.request.urlopen(fx_url) as response:
+              fx_data = json.loads(response.read())
+
+          fx = fx_data.get("Realtime Currency Exchange Rate", {})
+
+          if fx.get("5. Exchange Rate"):
+              quotes["USD_EUR"] = {
+                  "rate": fx.get("5. Exchange Rate"),
+                  "updated": fx.get("6. Last Refreshed")
+              }
+          else:
+              quotes["USD_EUR"] = {
+                  "error": fx_data.get("Note") or fx_data.get("Information") or "Cambio non disponibile"
+              }
           with open("quotes.json", "w") as file:
               json.dump(quotes, file, indent=2)
-
           print(json.dumps(quotes, indent=2))
           PY
 

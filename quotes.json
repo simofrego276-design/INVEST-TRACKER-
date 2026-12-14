@@ -10,5 +10,9 @@
   "A500.MI": {
     "error": "Quotazione non disponibile",
     "response": {}
+  },
+  "USD_EUR": {
+    "rate": "0.93062653",
+    "updated": "2026-12-14 17:59:08"
   }
 }

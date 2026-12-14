@@ -34,31 +34,38 @@ jobs:
           quotes = {}
 
           for symbol in symbols:
+              print("Controllo:", symbol)
+
               params = urllib.parse.urlencode({
                   "function": "GLOBAL_QUOTE",
                   "symbol": symbol,
                   "apikey": key
               })
+
               url = "https://www.alphavantage.co/query?" + params
+
               with urllib.request.urlopen(url) as response:
                   data = json.loads(response.read())
 
               quote = data.get("Global Quote", {})
 
-              if quote:
-                    quotes[symbol] = {
-                           "price": quote.get("05. price"),
-                           "updated": quote.get("07. latest trading day")
-                    }
+              if quote and quote.get("05. price"):
+                  quotes[symbol] = {
+                      "price": quote.get("05. price"),
+                      "updated": quote.get("07. latest trading day")
+                  }
               else:
-                    quotes[symbol] = {
-                        "error": data.get("Note") or data.get("Information") or data.get("Error Message") or "Nessuna quotazione restituita"
-                    }
+                  quotes[symbol] = {
+                      "error": data.get("Note") or data.get("Information") or data.get("Error Message") or "Quotazione non disponibile",
+                      "response": data
+                  }
 
-              time.sleep(12)
+              time.sleep(15)
+
           with open("quotes.json", "w") as file:
               json.dump(quotes, file, indent=2)
 
+          print(json.dumps(quotes, indent=2))
           PY
 
       - name: Salva aggiornamenti
@@ -68,3 +75,5 @@ jobs:
           git add quotes.json
           git commit -m "Aggiorna quotazioni" || echo "Nessuna modifica"
           git push
+
+

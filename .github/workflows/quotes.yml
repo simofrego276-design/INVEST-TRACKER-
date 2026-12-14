@@ -85,8 +85,35 @@ jobs:
               quotes["USD_EUR"] = {
                   "error": fx_data.get("Note") or fx_data.get("Information") or "Cambio non disponibile"
               }
+          
           with open("quotes.json", "w") as file:
               json.dump(quotes, file, indent=2)
+
+          # Storico delle quotazioni
+          history_file = "history.json"
+
+          try:
+              with open(history_file, "r") as file:
+                  history = json.load(file)
+          except (FileNotFoundError, json.JSONDecodeError):
+              history = []
+
+          history.append({
+              "date": quotes.get("USD_EUR", {}).get("updated", ""),
+              "quotes": quotes
+          })
+
+          # Evita doppie registrazioni con la stessa data
+          unique = {}
+          for entry in history:
+              unique[entry["date"]] = entry
+
+          history = list(unique.values())
+          history.sort(key=lambda x: x["date"])
+
+          with open(history_file, "w") as file:
+              json.dump(history, file, indent=2)
+
           print(json.dumps(quotes, indent=2))
           PY
 

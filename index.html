@@ -1,0 +1,124 @@
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101522">
+<title>Invest Tracker</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101522;color:#edf2fa;font-family:Arial,sans-serif;padding:22px}
+header{max-width:1000px;margin:auto}
+h1{font-size:28px;margin-bottom:5px}
+.sub{color:#94a3b8}
+main{max-width:1000px;margin:25px auto}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
+.card,.panel{background:#1b2535;border:1px solid #29374c;border-radius:14px;padding:19px;margin-bottom:15px}
+small{color:#9baac0}
+.value{font-size:26px;font-weight:bold;margin-top:12px}
+.green{color:#35d49a}
+.red{color:#ff737d}
+input{width:100%;padding:12px;margin:6px 0 13px;background:#101827;color:white;border:1px solid #3b4a60;border-radius:8px}
+button{background:#54b99b;color:#071b19;border:0;padding:12px 17px;border-radius:8px;font-weight:bold;cursor:pointer}
+button.delete{background:#65343d;color:white;padding:8px}
+table{width:100%;border-collapse:collapse;min-width:650px}
+th,td{text-align:left;padding:13px;border-bottom:1px solid #344155}
+th{color:#9baac0;font-size:12px}
+.tablewrap{overflow-x:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.empty{color:#9baac0;padding:20px;text-align:center}
+</style>
+</head>
+<body>
+<header>
+<h1>📈 Invest Tracker</h1>
+<div class="sub">Il tuo portafoglio, sotto controllo.</div>
+</header>
+<main>
+<section class="cards">
+<div class="card"><small>Capitale investito</small><div class="value" id="invested">€0,00</div></div>
+<div class="card"><small>Valore attuale</small><div class="value" id="current">€0,00</div></div>
+<div class="card"><small>Profitto / Perdita</small><div class="value" id="profit">€0,00</div><small id="percentage">0,00%</small></div>
+</section>
+<section class="panel">
+<h2>Aggiungi investimento</h2>
+<div class="grid">
+<label>Nome titolo<input id="name" placeholder="Es. Apple, Vanguard S&P 500"></label>
+<label>Ticker<input id="ticker" placeholder="Es. AAPL, VUSA"></label>
+<label>Quantità<input id="qty" type="number" step="any" min="0" placeholder="10"></label>
+<label>Prezzo di acquisto (€)<input id="buy" type="number" step="any" min="0" placeholder="150"></label>
+<label>Prezzo attuale (€)<input id="price" type="number" step="any" min="0" placeholder="160"></label>
+<label>Obiettivo di vendita (€)<input id="target" type="number" step="any" min="0" placeholder="180"></label>
+<label>Stop loss (€)<input id="stop" type="number" step="any" min="0" placeholder="130"></label>
+</div>
+<button onclick="addInvestment()">+ Aggiungi al portafoglio</button>
+</section>
+<section class="panel">
+<h2>Il mio portafoglio</h2>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Titolo</th><th>Quantità</th><th>Acquisto</th><th>Prezzo attuale</th><th>Valore</th><th>Risultato</th><th>Obiettivo</th><th></th></tr></thead>
+<tbody id="rows"></tbody>
+</table>
+</div>
+<div id="empty" class="empty">Ancora nessun investimento. Aggiungi il tuo primo titolo!</div>
+</section>
+<section class="panel">
+<h2>Backup</h2>
+<button onclick="exportData()">Esporta portafoglio</button>
+<button onclick="document.getElementById('importFile').click()">Importa backup</button>
+<input id="importFile" type="file" accept=".json" hidden onchange="importData(event)">
+</section>
+</main>
+<script>
+let investments=JSON.parse(localStorage.getItem('investments')||'[]');
+const euro=n=>new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(n);
+function save(){localStorage.setItem('investments',JSON.stringify(investments));render()}
+function addInvestment(){
+const name=document.getElementById('name').value.trim();
+const ticker=document.getElementById('ticker').value.trim();
+const qty=Number(document.getElementById('qty').value);
+const buy=Number(document.getElementById('buy').value);
+const price=Number(document.getElementById('price').value);
+const target=Number(document.getElementById('target').value)||0;
+const stop=Number(document.getElementById('stop').value)||0;
+if(!name||!qty||!buy||!price||qty<=0||buy<=0||price<=0){alert('Inserisci nome, quantità e prezzi validi.');return}
+investments.push({id:Date.now(),name,ticker,qty,buy,price,target,stop});
+['name','ticker','qty','buy','price','target','stop'].forEach(id=>document.getElementById(id).value='');
+save();
+}
+function render(){
+let invested=0,current=0;
+const rows=document.getElementById('rows');
+rows.innerHTML='';
+investments.forEach((x)=>{
+const cost=x.qty*x.buy,value=x.qty*x.price,pnl=value-cost;
+invested+=cost;current+=value;
+const tr=document.createElement('tr');
+const values=[x.name+(x.ticker?' ('+x.ticker+')':''),x.qty,x.buy.toFixed(2),x.price.toFixed(2),euro(value),euro(pnl),x.target?euro(x.target):'—'];
+values.forEach((v,i)=>{const td=document.createElement('td');td.textContent=v;if(i===5)td.className=pnl>=0?'green':'red';tr.appendChild(td)});
+const td=document.createElement('td');const b=document.createElement('button');b.textContent='Elimina';b.className='delete';b.onclick=()=>{investments=investments.filter(y=>y.id!==x.id);save()};td.appendChild(b);tr.appendChild(td);rows.appendChild(tr);
+if(x.target&&x.price>=x.target)console.info('Obiettivo raggiunto: '+x.name);
+if(x.stop&&x.price<=x.stop)console.info('Stop loss raggiunto: '+x.name);
+});
+document.getElementById('empty').style.display=investments.length?'none':'block';
+document.getElementById('invested').textContent=euro(invested);
+document.getElementById('current').textContent=euro(current);
+const p=current-invested;
+document.getElementById('profit').textContent=euro(p);
+document.getElementById('profit').className='value '+(p>=0?'green':'red');
+document.getElementById('percentage').textContent=(invested?p/invested*100:0).toFixed(2)+'%';
+}
+function exportData(){
+const blob=new Blob([JSON.stringify(investments,null,2)],{type:'application/json'});
+const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='invest-tracker-backup.json';a.click();URL.revokeObjectURL(a.href);
+}
+function importData(e){
+const file=e.target.files[0];if(!file)return;
+const r=new FileReader();r.onload=()=>{try{const data=JSON.parse(r.result);if(!Array.isArray(data))throw Error();investments=data;save();alert('Backup importato!')}catch{alert('File di backup non valido.')}};r.readAsText(file);
+}
+render();
+</script>
+</body>
+</html>

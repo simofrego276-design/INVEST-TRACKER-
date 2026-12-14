@@ -6,5 +6,8 @@
   "NVDA": {
     "price": "127.5300",
     "updated": "2026-12-11"
+  },
+  "A500.MI": {
+    "error": "Nessuna quotazione restituita"
   }
 }

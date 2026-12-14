@@ -30,7 +30,7 @@ jobs:
           import json, os, urllib.request, urllib.parse, time
 
           key = os.environ["ALPHA_VANTAGE_API_KEY"]
-          symbols = []
+          symbols = ["BA", "NVDA", "A500.MI"]
           quotes = {}
 
           for symbol in symbols:

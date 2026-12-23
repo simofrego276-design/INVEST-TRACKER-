@@ -166,5 +166,26 @@
         "updated": "2026-12-22 18:46:52"
       }
     }
+  },
+  {
+    "date": "2026-12-23 18:47:57",
+    "quotes": {
+      "BA": {
+        "price": "161.0200",
+        "updated": "2026-12-22"
+      },
+      "NVDA": {
+        "price": "134.9300",
+        "updated": "2026-12-22"
+      },
+      "A500.MI": {
+        "error": "Quotazione non disponibile",
+        "response": {}
+      },
+      "USD_EUR": {
+        "rate": "0.93666961",
+        "updated": "2026-12-23 18:47:57"
+      }
+    }
   }
 ]
